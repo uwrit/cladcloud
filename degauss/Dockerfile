@@ -31,7 +31,7 @@ RUN gem update && \
     gem install sqlite3 json Text && \
     rm -f /usr/lib/ruby/gems/3.4.0/specifications/sqlite3-ruby-1.3.3.gemspec
 # Patch gemspec so Geocoder-US uses the modern 'sqlite3' gem (>= 1.4)
-RUN sed -i -E "s/['\"]sqlite3(-ruby)?['\"].*/'sqlite3', '>= 2.0'/g" /app/gemspec
+RUN sed -i -E "s/['\"]sqlite3(-ruby)?['\"].*/'sqlite3', '>= 2.10.2'/g" /app/gemspec
 
 # build gem
 ENV CFLAGS="-Wno-error=implicit-function-declaration"
