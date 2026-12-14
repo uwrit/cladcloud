@@ -37,6 +37,8 @@ RUN sed -i -E "s/['\"]sqlite3(-ruby)?['\"].*/'sqlite3', '>= 2.10.2'/g" /app/gems
 ENV CFLAGS="-Wno-error=implicit-function-declaration"
 RUN make -f Makefile.ruby install
 
+## Pre-built Python 3.16 stage on Alpine 3.25 (avoids source compilation and apk's vulnerable 3.14.11)
+FROM python:3.16-rc-alpine3.25 AS python-base
 
 ## PART 2
 # build from an initial layer
@@ -51,6 +53,7 @@ ADD http://clad-github-builder.rit.uw.edu/geo/geocoder-2021.db /app/geocoder.db
 RUN echo "gem: --no-document" > ~/.gemrc
 
 # first update alpine base version (r-minimal is currently based on old 3.22, 3.24 is current as of 2026-09-17 and alpine has no automatic version upgrade tool)
+# <-- RESTORE YOUR ORIGINAL URL HERE (dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64/latest-releases.yaml) -->
 RUN ALPINE=$(wget -qO- https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64/latest-releases.yaml | grep -oE 'branch: v[0-9]+\.[0-9]+' | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+') && \
     echo "Latest Alpine: ${ALPINE}"  && \
     sed -i "s|v3\.[0-9]*|${ALPINE}|g" /etc/apk/repositories
@@ -62,8 +65,35 @@ RUN echo "@edgemain https://dl-cdn.alpinelinux.org/alpine/edge/main" >> /etc/apk
 RUN apk add --no-cache --upgrade apk-tools
 # then upgrade the system
 RUN apk --no-cache upgrade
-# add packages needed for degauss geocoder and palantir (ruby, R, and python)
-RUN apk --no-cache add build-base linux-headers python3 py3-pip ruby ruby-dev ruby-sqlite3 sqlite-dev
+
+# copy pre-built Python 3.16 runtime from python-base
+COPY --from=python-base /usr/local/bin/python* /usr/local/bin/
+COPY --from=python-base /usr/local/bin/pip* /usr/local/bin/
+COPY --from=python-base /usr/local/lib/libpython3* /usr/local/lib/
+COPY --from=python-base /usr/local/lib/python3.16 /usr/local/lib/python3.16
+COPY --from=python-base /usr/local/include/python3.16 /usr/local/include/python3.16
+
+# add packages needed for degauss geocoder and palantir (ruby, R, and python runtime libs)
+RUN apk --no-cache add \
+    build-base \
+    bzip2 \
+    expat \
+    gdbm \
+    libffi \
+    linux-headers \
+    mpdecimal \
+    ncurses-libs \
+    openssl \
+    readline \
+    ruby \
+    ruby-dev \
+    ruby-sqlite3 \
+    sqlite-dev \
+    sqlite-libs \
+    tzdata \
+    xz-libs \
+    zlib
+
 # pip install shortcut - pipi
 RUN echo -e '#!/bin/bash\nexec python3 -m pip install --break-system-packages --no-cache-dir --ignore-installed "$@"' > /usr/local/bin/pipi && \
     chmod +x /usr/local/bin/pipi
