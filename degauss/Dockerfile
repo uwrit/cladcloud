@@ -68,7 +68,7 @@ RUN apk --no-cache add build-base linux-headers python3 py3-pip ruby ruby-dev ru
 RUN echo -e '#!/bin/bash\nexec python3 -m pip install --break-system-packages --no-cache-dir --ignore-installed "$@"' > /usr/local/bin/pipi && \
     chmod +x /usr/local/bin/pipi
 # upgrade pip first
-RUN pip --upgrade pip
+RUN pipi --upgrade pip
 # then upgrade the rest of python
 RUN python3 -m pip freeze --all | sed 's/==/>=/g' | xargs pipi --upgrade
 # install entrypoint.R R dependencies
