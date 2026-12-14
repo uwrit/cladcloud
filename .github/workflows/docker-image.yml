@@ -89,27 +89,61 @@ jobs:
         timeout: '1h'
         vuln-type: 'os,library'
         severity: 'CRITICAL,HIGH,MEDIUM'
+    
     - name: Run Grype CVE vulnerability scanner
       uses: anchore/scan-action@v7
       id: grype-scan
       if: always()
-      env:
-        GRYPE_DB_CACHE_DIR: /dev/shm/
       with:
         image: genoa-container-registry.washington.palantircloud.com/degauss:${{ env.BUILD_NUM }}
         grype-version: v0.120.0
         cache-db: true
         only-fixed: true
         fail-build: true
+        severity-cutoff: medium
         output-format: json
     - name: Dump Grype Results
       if: failure()
+      env:
+        GRYPE_REPORT: ${{ steps.grype-scan.outputs.json }}
       run: |
-        cat ${{ steps.grype-scan.outputs.json }} | \
-        jq -r '["NAME", "INSTALLED", "VULNERABILITY", "SEVERITY", "FIXED IN"],
-               ((.matches[]?, .ignoredMatches[]?) |
-               [.artifact.name, .artifact.version, .vulnerability.id, .vulnerability.severity, .matchDetails[0].found.versionConstraint]) | @tsv' | \
-        column -t -s $'\t'
+        if [[ -z "$GRYPE_REPORT" || ! -s "$GRYPE_REPORT" ]]; then
+          echo "Grype JSON report was not created."
+          exit 0
+        fi
+
+        jq -r '
+          (["STATUS", "NAME", "INSTALLED", "VULNERABILITY", "SEVERITY", "FIX STATE", "FIXED IN"] | @tsv),
+          (.matches[]? |
+            ["ACTIVE", .artifact.name, .artifact.version, .vulnerability.id,
+             .vulnerability.severity, (.vulnerability.fix.state // "unknown"),
+             ((.vulnerability.fix.versions // []) | join(","))] | @tsv),
+          (.ignoredMatches[]? |
+            ["FILTERED", .artifact.name, .artifact.version, .vulnerability.id,
+             .vulnerability.severity, (.vulnerability.fix.state // "unknown"),
+             ((.vulnerability.fix.versions // []) | join(","))] | @tsv)
+        ' "$GRYPE_REPORT" | column -t -s $'\t'
+    # - name: Run Grype CVE vulnerability scanner
+    #   uses: anchore/scan-action@v7
+    #   id: grype-scan
+    #   if: always()
+    #   env:
+    #     GRYPE_DB_CACHE_DIR: /dev/shm/
+    #   with:
+    #     image: genoa-container-registry.washington.palantircloud.com/degauss:${{ env.BUILD_NUM }}
+    #     grype-version: v0.120.0
+    #     cache-db: true
+    #     only-fixed: true
+    #     fail-build: true
+    #     output-format: json
+    # - name: Dump Grype Results
+    #   if: failure()
+    #   run: |
+    #     cat ${{ steps.grype-scan.outputs.json }} | \
+    #     jq -r '["NAME", "INSTALLED", "VULNERABILITY", "SEVERITY", "FIXED IN"],
+    #            ((.matches[]?, .ignoredMatches[]?) |
+    #            [.artifact.name, .artifact.version, .vulnerability.id, .vulnerability.severity, .matchDetails[0].found.versionConstraint]) | @tsv' | \
+    #     column -t -s $'\t'
 
   setup-postgis-states:
     runs-on: self-hosted
